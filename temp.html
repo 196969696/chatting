@@ -35,26 +35,24 @@
         payload.previous_interaction_id = lastInteractionId;
       }
 
-      const response = await fetch(WORKER_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+        const data = await response.json();
 
-      const data = await response.json();
-
-      if (data.id) {
+      if (data.id && Array.isArray(data.outputs) && data.outputs.length > 0) {
         // Save the new interaction ID for the next message
         lastInteractionId = data.id;
-        
-        // Extract the text from the last output item
-        const reply = data.outputs[data.outputs.length - 1].text;
+
+        // Find the last output item that contains text
+        const textOutput = [...data.outputs].reverse().find((item) => item.text);
+        const reply = textOutput ? textOutput.text : "(No text returned)";
+
         chatLog.innerHTML += `<p><strong>AI:</strong> ${reply}</p>`;
       } else {
-        console.error("API Error:", data);
-        chatLog.innerHTML += `<p style="color:red;">Error: ${data.error?.message || "Failed"}</p>`;
+        // Log the full response so you can see why outputs was missing (e.g., status: "incomplete" or safety filter)
+        console.error("Unexpected API Response:", data);
+        const errMsg = data.error?.message || `Status: ${data.status || "No output returned"}`;
+        chatLog.innerHTML += `<p style="color:red;">Error: ${errMsg}</p>`;
       }
-    });
+
 
     document.getElementById("reset-btn").addEventListener("click", () => {
       lastInteractionId = null;
