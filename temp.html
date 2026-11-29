@@ -11,7 +11,7 @@
   <button id="reset-btn">New Chat</button>
 
  <script>
-  const WORKER_URL = "https://ibmyp-gemini-proxy.steve-altand.workers.dev/"; // Replace with your Cloudflare Worker URL
+  const WORKER_URL = "https://workers.dev";
   let lastInteractionId = null;
 
   const chatLog = document.getElementById("chat-log");
@@ -24,13 +24,11 @@
     chatLog.innerHTML += `<p><strong>You:</strong> ${text}</p>`;
     userInput.value = "";
 
-    // Build the native Gemini Interactions payload
     const payload = {
       model: "gemini-3.5-flash-lite",
       input: text,
     };
 
-    // Chain onto the previous turn if an ID exists
     if (lastInteractionId) {
       payload.previous_interaction_id = lastInteractionId;
     }
@@ -44,13 +42,18 @@
 
       const data = await response.json();
 
-      if (data.id && Array.isArray(data.outputs) && data.outputs.length > 0) {
-        // Save the new interaction ID for the next message
+      if (data.id && Array.isArray(data.steps) && data.steps.length > 0) {
+        // Save the interaction ID for multi-turn memory
         lastInteractionId = data.id;
 
-        // Safely find the last output item that contains text
-        const textOutput = [...data.outputs].reverse().find((item) => item.text);
-        const reply = textOutput ? textOutput.text : "(No text returned)";
+        // Find the last step with type "model_output"
+        const modelStep = [...data.steps]
+          .reverse()
+          .find((step) => step.type === "model_output" && Array.isArray(step.content));
+
+        // Extract text from the content array
+        const textPart = modelStep?.content.find((item) => item.text);
+        const reply = textPart ? textPart.text : "(No text returned)";
 
         chatLog.innerHTML += `<p><strong>AI:</strong> ${reply}</p>`;
       } else {
