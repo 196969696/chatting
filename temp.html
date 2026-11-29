@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gemini via Cloudflare Worker</title>
+</head>
+<body>
+  <div id="chat-log"></div>
+  <input type="text" id="user-input" placeholder="Ask something..." />
+  <button id="send-btn">Send</button>
+  <button id="reset-btn">New Chat</button>
+
+  <script>
+    const WORKER_URL = "http://ibmyp-gemini-proxy.steve-altand.workers.dev/";
+    let lastInteractionId = null;
+
+    const chatLog = document.getElementById("chat-log");
+    const userInput = document.getElementById("user-input");
+
+    document.getElementById("send-btn").addEventListener("click", async () => {
+      const text = userInput.value.trim();
+      if (!text) return;
+
+      chatLog.innerHTML += `<p><strong>You:</strong> ${text}</p>`;
+      userInput.value = "";
+
+      // Build the native Gemini Interactions payload
+      const payload = {
+        model: "gemini-2.5-flash",
+        input: text,
+      };
+
+      // Chain onto the previous turn if an ID exists
+      if (lastInteractionId) {
+        payload.previous_interaction_id = lastInteractionId;
+      }
+
+      const response = await fetch(WORKER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+
+      if (data.id) {
+        // Save the new interaction ID for the next message
+        lastInteractionId = data.id;
+        
+        // Extract the text from the last output item
+        const reply = data.outputs[data.outputs.length - 1].text;
+        chatLog.innerHTML += `<p><strong>AI:</strong> ${reply}</p>`;
+      } else {
+        console.error("API Error:", data);
+        chatLog.innerHTML += `<p style="color:red;">Error: ${data.error?.message || "Failed"}</p>`;
+      }
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      lastInteractionId = null;
+      chatLog.innerHTML = "";
+    });
+  </script>
+</body>
+</html>
