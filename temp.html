@@ -10,54 +10,66 @@
   <button id="send-btn">Send</button>
   <button id="reset-btn">New Chat</button>
 
-  <script>
-    const WORKER_URL = "https://ibmyp-gemini-proxy.steve-altand.workers.dev/";
-    let lastInteractionId = null;
+ <script>
+  const WORKER_URL = "https://ibmyp-gemini-proxy.steve-altand.workers.dev/"; // Replace with your Cloudflare Worker URL
+  let lastInteractionId = null;
 
-    const chatLog = document.getElementById("chat-log");
-    const userInput = document.getElementById("user-input");
+  const chatLog = document.getElementById("chat-log");
+  const userInput = document.getElementById("user-input");
 
-    document.getElementById("send-btn").addEventListener("click", async () => {
-      const text = userInput.value.trim();
-      if (!text) return;
+  document.getElementById("send-btn").addEventListener("click", async () => {
+    const text = userInput.value.trim();
+    if (!text) return;
 
-      chatLog.innerHTML += `<p><strong>You:</strong> ${text}</p>`;
-      userInput.value = "";
+    chatLog.innerHTML += `<p><strong>You:</strong> ${text}</p>`;
+    userInput.value = "";
 
-      // Build the native Gemini Interactions payload
-      const payload = {
-      model: "gemini-3.5-flash-lite", // Updated from retired gemini-2.5-flash
+    // Build the native Gemini Interactions payload
+    const payload = {
+      model: "gemini-3.5-flash-lite",
       input: text,
-      };
+    };
 
-      // Chain onto the previous turn if an ID exists
-      if (lastInteractionId) {
-        payload.previous_interaction_id = lastInteractionId;
-      }
+    // Chain onto the previous turn if an ID exists
+    if (lastInteractionId) {
+      payload.previous_interaction_id = lastInteractionId;
+    }
 
-        const data = await response.json();
+    try {
+      const response = await fetch(WORKER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
 
       if (data.id && Array.isArray(data.outputs) && data.outputs.length > 0) {
         // Save the new interaction ID for the next message
         lastInteractionId = data.id;
 
-        // Find the last output item that contains text
+        // Safely find the last output item that contains text
         const textOutput = [...data.outputs].reverse().find((item) => item.text);
         const reply = textOutput ? textOutput.text : "(No text returned)";
 
         chatLog.innerHTML += `<p><strong>AI:</strong> ${reply}</p>`;
       } else {
-        // Log the full response so you can see why outputs was missing (e.g., status: "incomplete" or safety filter)
         console.error("Unexpected API Response:", data);
-        const errMsg = data.error?.message || `Status: ${data.status || "No output returned"}`;
+        const errMsg =
+          data.error?.message || `Status: ${data.status || "No output returned"}`;
         chatLog.innerHTML += `<p style="color:red;">Error: ${errMsg}</p>`;
       }
+    } catch (err) {
+      console.error("Network Error:", err);
+      chatLog.innerHTML += `<p style="color:red;">Network Error: ${err.message}</p>`;
+    }
+  });
 
+  document.getElementById("reset-btn").addEventListener("click", () => {
+    lastInteractionId = null;
+    chatLog.innerHTML = "";
+  });
+</script>
 
-    document.getElementById("reset-btn").addEventListener("click", () => {
-      lastInteractionId = null;
-      chatLog.innerHTML = "";
-    });
-  </script>
 </body>
 </html>

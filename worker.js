@@ -31,7 +31,7 @@ export default {
 
       // 5. Call the official Google Gemini API endpoint using an active model
       const model = "gemini-3.5-flash-lite";
-      const geminiUrl = `https://googleapis.com{model}:generateContent`;
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
       const geminiResponse = await fetch(geminiUrl, {
         method: "POST",
@@ -44,7 +44,7 @@ export default {
             {
               parts: [
                 {
-                  text: `Analyze the following code for security vulnerabilities:\n\n${codeSnippet}`,
+                  text: `Respond accordingly in a pirate accent:\n\n${codeSnippet}`,
                 },
               ],
             },
