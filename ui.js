@@ -98,12 +98,13 @@
   // Model selection is intentionally a local UI preference. worker.js remains
   // authoritative until the user wires this preference into the request body.
   const modelButtons = Array.from(document.querySelectorAll("[data-model]")); 
+  let selectedModelId = "gemini-3.5-flash-lite";
 
   function setModel(model, persist = true) {
     const selectedButton = modelButtons.find((button) => button.dataset.model === model)
       || modelButtons[0];
     if (!selectedButton) return;
-
+    selectedModelId = selectedButton.dataset.model;
     modelButtons.forEach((button) => {
       const selected = button === selectedButton;
       button.classList.toggle("is-selected", selected);

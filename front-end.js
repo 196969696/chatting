@@ -4,6 +4,9 @@ const maxChars = 4000;
 let lastInteractionId = null; // conversation memory (only updated after a reply succeeds)
 let isStreaming = false;
 let currentController = null;
+let conversationSourceId = null;
+let revertingSource = false;
+let messageSequence = 0;
 
 const chatLog = document.getElementById("chat-log");
 const userInput = document.getElementById("user-input");
