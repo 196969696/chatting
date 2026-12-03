@@ -10,19 +10,43 @@ userInput.addEventListener("keydown", (event) => {
 });
 
 function addMessage(sender, text, id) {
-	const paragraph = document.createElement("p");
-	if (id) paragraph.id = id;
+	const wrapper = document.createElement("div");
+	if (id) wrapper.id = id;
+	wrapper.className = "message";
 
 	const label = document.createElement("strong");
-	label.textContent = `${sender}: `;
+	label.textContent = `${sender}:`;
 
-	const body = document.createElement("span");
+	const body = document.createElement("div");
+	body.className = "message-body";
 	body.textContent = text;
 
-	paragraph.append(label, body);
-	chatLog.appendChild(paragraph);
+	wrapper.append(label, body);
+	chatLog.appendChild(wrapper);
 	chatLog.scrollTop = chatLog.scrollHeight;
 	return body;
+}
+function renderMarkdown(src) {
+	const maths = [];
+	const stash = (tex, display) => {
+		maths.push({ tex, display });
+		return `@@MATH${maths.length - 1}@@`;
+	};
+
+	const withoutMath = src
+		.replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => stash(t, true))
+		.replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => stash(t, true))
+		.replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => stash(t, false))
+		.replace(/\$([^$\n]+?)\$/g, (_, t) => stash(t, false));
+
+	const html = DOMPurify.sanitize(marked.parse(withoutMath));
+
+	return html.replace(/@@MATH(\d+)@@/g, (_, i) =>
+		katex.renderToString(maths[i].tex, {
+			displayMode: maths[i].display,
+			throwOnError: false,
+		})
+	);
 }
 
 async function* readSSE(response) {
@@ -101,11 +125,11 @@ document.getElementById("send-btn").addEventListener("click", async () => {
 			if (id) lastInteractionId = id;
 
 			const chunk = event.delta?.text;
-			if (chunk) {
-				gotText = true;
-				aiBody.textContent += chunk;
-				chatLog.scrollTop = chatLog.scrollHeight;
-			}
+		if (chunk) {
+			fullText += chunk;
+			aiBody.innerHTML = renderMarkdown(fullText);
+			chatLog.scrollTop = chatLog.scrollHeight;
+		}
 
 			if (event.error) throw new Error(event.error.message || "Stream error");
 		}
