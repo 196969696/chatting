@@ -1,4 +1,5 @@
-const WORKER_URL = "https://ibmyp-gemini-proxy.steve-altand.workers.dev/";
+const workerURL = "https://ibmyp-gemini-proxy.steve-altand.workers.dev/";
+const maxChars = 4000;
 
 let lastInteractionId = null; // conversation memory (only updated after a reply succeeds)
 let isStreaming = false;
@@ -20,8 +21,8 @@ function updateCharacterCount() {
         if (!charCount || !counter) return;
         const length = userInput.value.length;
         charCount.textContent = String(length);
-        counter.classList.toggle("is-near-limit", length >= Math.floor(MAX_CHARS * 0.9) && length < MAX_CHARS);
-        counter.classList.toggle("is-at-limit", length >= MAX_CHARS);
+        counter.classList.toggle("is-near-limit", length >= Math.floor(maxChars * 0.9) && length < maxChars);
+        counter.classList.toggle("is-at-limit", length >= maxChars);
 }
 
 function scrollToBottom() {
@@ -186,8 +187,8 @@ sendBtn.addEventListener("click", async () => {
     userInput.focus();
     return;
   }
-  if (text.length > MAX_CHARS) {
-    addMessage("StudyBot", `Please keep each message under ${MAX_CHARS.toLocaleString()} characters.`, "error");
+  if (text.length > maxChars) {
+    addMessage("StudyBot", `Please keep each message under ${maxChars.toLocaleString()} characters.`, "error");
     return;
   }
 
@@ -221,7 +222,7 @@ sendBtn.addEventListener("click", async () => {
   let renderQueued = false;
 
   try {
-    const response = await fetch(WORKER_URL, {
+    const response = await fetch(workerURL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
