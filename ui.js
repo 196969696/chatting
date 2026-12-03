@@ -144,7 +144,7 @@
     } else {
       if (activeSourceLabel) activeSourceLabel.textContent = NO_SOURCE_LABEL;
       if (activeSourceSubtitle) activeSourceSubtitle.textContent = "The assistant will answer without a textbook attachment.";
-      if (topbarSourceLabel) topbarSourceLabel.textContent = "No source";
+      if (topbarSourceLabel) topbarSourceLabel.textContent = "No reference";
     }
   }
 
@@ -153,11 +153,11 @@
     sourceSelect.disabled = true;
     const generalOption = document.createElement("option");
     generalOption.value = "";
-    generalOption.textContent = "No textbook — use general knowledge";
+    generalOption.textContent = "No reference";
     sourceSelect.replaceChildren(generalOption);
 
     try {
-      const response = await fetch("./sources/manifest.json", {
+      const response = await fetch("./references/manifest.json", {
         headers: { Accept: "application/json" },
         cache: "no-cache",
       });
@@ -193,13 +193,13 @@
       if (sourceCatalog.length) {
         if (sourceStatus) sourceStatus.textContent = `${sourceCatalog.length} source${sourceCatalog.length === 1 ? "" : "s"} available. Select one textbook at a time.`;
       } else {
-        if (sourceStatus) sourceStatus.textContent = "No textbooks listed yet. Add a PDF and an entry to sources/manifest.json.";
+        if (sourceStatus) sourceStatus.textContent = "No textbooks listed yet. Add a PDF and an entry to references/manifest.json.";
       }
     } catch (error) {
       console.warn("StudyBot could not load the source manifest.", error);
       sourceCatalog = [];
       sourceSelect.disabled = false;
-      if (sourceStatus) sourceStatus.textContent = "Could not load sources/manifest.json. Check the file path and serve the site over HTTP.";
+      if (sourceStatus) sourceStatus.textContent = "Could not load references/manifest.json. Check the file path and serve the site over HTTP.";
       // Keep the general-knowledge option usable even if the manifest is missing.
     }
 
