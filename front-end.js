@@ -8,31 +8,43 @@ const chatLog = document.getElementById("chat-log");
 const userInput = document.getElementById("user-input");
 const sendBtn = document.getElementById("send-btn");
 const resetBtn = document.getElementById("reset-btn");
+const sourceSelect = document.getElementById("source-select");
+const charCount = document.getElementById("char-count");
+const counter = document.querySelector(".character-counter");
 
-userInput.addEventListener("keydown", (event) => {
+/* userInput.addEventListener("keydown", (event) => {
 	if (event.key === "Enter" && !event.isComposing) sendBtn.click();
-});
+}); */
+
+function updateCharacterCount() {
+        if (!charCount || !counter) return;
+        const length = userInput.value.length;
+        charCount.textContent = String(length);
+        counter.classList.toggle("is-near-limit", length >= Math.floor(MAX_CHARS * 0.9) && length < MAX_CHARS);
+        counter.classList.toggle("is-at-limit", length >= MAX_CHARS);
+}
 
 function scrollToBottom() {
 	chatLog.scrollTop = chatLog.scrollHeight;
 }
 
-function addMessage(sender, text, id) {
-	const wrapper = document.createElement("div");
-	if (id) wrapper.id = id;
-	wrapper.className = "message";
+function addMessage(sender, text, role) {
+  const wrapper = document.createElement("div");
+  wrapper.className = `message message--${role}`;
+  wrapper.id = `message-${++messageSequence}`;
+  wrapper.dataset.role = role;
 
-	const label = document.createElement("strong");
-	label.textContent = `${sender}:`;
+  const label = document.createElement("strong");
+  label.textContent = `${sender}:`;
 
-	const body = document.createElement("div");
-	body.className = "message-body";
-	body.textContent = text;
+  const body = document.createElement("div");
+  body.className = "message-body";
+  body.textContent = text;
 
-	wrapper.append(label, body);
-	chatLog.appendChild(wrapper);
-	scrollToBottom();
-	return body;
+  wrapper.append(label, body);
+  chatLog.appendChild(wrapper);
+  scrollToBottom();
+  return body;
 }
 
 function escapeHTML(s) {
@@ -42,35 +54,52 @@ function escapeHTML(s) {
 }
 
 function renderMarkdown(src) {
-	// If a CDN library failed to load, show safe plain text instead of crashing
-	if (!window.marked || !window.DOMPurify || !window.katex) {
-		return escapeHTML(src).replace(/\n/g, "<br>");
-	}
+    // If a CDN library failed to load, show safe plain text instead of crashing
+    if (!window.marked || !window.DOMPurify || !window.katex) {
+    	return escapeHTML(src).replace(/\n/g, "<br>");
+    }
 
-	const maths = [];
-	const stash = (tex, display) => {
-		maths.push({ tex, display });
-		return `@@MATH${maths.length - 1}@@`;
-	};
+    const maths = [];
 
-	const withoutMath = src
-		.replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => stash(t, true))
-		.replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => stash(t, true))
-		.replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => stash(t, false))
-		// Inline $...$ must start and end on a non-space and the closing $ can't be
-		// followed by a digit, so "costs $5 and $10" is not mistaken for math
-		.replace(/(^|[^\\$])\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?!\d)/g, (_, pre, t) => pre + stash(t, false));
+    const stash = (tex, display) => {
+        maths.push({
+            tex,
+            display
+        });
+        return `@@MATH${maths.length - 1}@@`;
+    };
 
-	const html = DOMPurify.sanitize(marked.parse(withoutMath));
+    const withoutMath = src
+        .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => stash(t, true))
+        .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => stash(t, true))
+        .replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => stash(t, false))
+        // Inline $...$ must start and end on a non-space and the closing $ can't be
+        // followed by a digit, so "costs $5 and $10" is not mistaken for math
+        .replace(
+            /(^|[^\\$])\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?!\d)/g,
+            (_, pre, t) => pre + stash(t, false)
+        );
+	
+    const html = window.DOMPurify.sanitize(
+        window.marked.parse(withoutMath)
+    );
 
-	return html.replace(/@@MATH(\d+)@@/g, (match, i) =>
-		maths[i]
-			? katex.renderToString(maths[i].tex, {
-					displayMode: maths[i].display,
-					throwOnError: false,
-				})
-			: match // stray placeholder text in the model's output: leave it alone
-	);
+    const withMath = html.replace(
+        /@@MATH(\d+)@@/g,
+        (match, i) => {
+            const expression = maths[Number(i)];
+
+            if (!expression) return match;
+
+            return window.katex.renderToString(expression.tex, {
+                displayMode: expression.display,
+                throwOnError: false
+            });
+        }
+    );
+
+    // Sanitize the combined Markdown and KaTeX HTML too.
+    return window.DOMPurify.sanitize(withMath);
 }
 
 // Parses one SSE block ("event: ...\ndata: {...}") into an object, or null
@@ -90,13 +119,15 @@ function parseSSEBlock(raw) {
 	}
 }
 
-async function* readSSE(response) {
+async function* readSSE(response, signal) {
 	const reader = response.body.getReader();
 	const decoder = new TextDecoder();
 	let buffer = "";
 
 	try {
 		while (true) {
+			if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
+
 			const { done, value } = await reader.read();
 			if (done) break;
 
@@ -117,116 +148,166 @@ async function* readSSE(response) {
 			if (event) yield event;
 		}
 	} finally {
-		reader.cancel().catch(() => {});
+		try { 
+			await reader.cancel();
+		}
+		catch {
+			// stream might be already closed
+		}
 	}
 }
 
+function clearConversation() {
+    if (currentController) currentController.abort();
+    currentController = null;
+    isStreaming = false;
+    lastInteractionId = null;
+    conversationSourceId = sourceSelect ? (sourceSelect.value || "") : "";
+    chatLog.replaceChildren();
+    userInput.value = "";
+    sendBtn.disabled = false;
+    sendBtn.removeAttribute("aria-busy");
+    updateCharacterCount();
+    userInput.focus();
+}
+
+userInput.addEventListener("input", updateCharacterCount);
+userInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) {
+                event.preventDefault();
+                sendBtn.click();
+        }
+});
+
 sendBtn.addEventListener("click", async () => {
-	if (isStreaming) return;
+  if (isStreaming) return;
+  const text = userInput.value.trim();
+  if (!text) {
+    userInput.focus();
+    return;
+  }
+  if (text.length > MAX_CHARS) {
+    addMessage("StudyBot", `Please keep each message under ${MAX_CHARS.toLocaleString()} characters.`, "error");
+    return;
+  }
 
-	const text = userInput.value.trim();
-	if (!text) return;
+  const selectedSourceId = sourceSelect ? (sourceSelect.value || "") : "";
+  if (conversationSourceId === null) conversationSourceId = selectedSourceId;
+  if (selectedSourceId !== conversationSourceId && chatLog.querySelector(".message")) {
+    addMessage("StudyBot", "Your selected textbook changed. Start a new chat before sending so references from different books do not get mixed.", "error");
+    return;
+  }
 
-	addMessage("You", text, "user-msg");
-	userInput.value = "";
+  addMessage("You", text, "user");
+  userInput.value = "";
+  updateCharacterCount();
 
-	const payload = { input: text, stream: true };
-	if (lastInteractionId) payload.previous_interaction_id = lastInteractionId;
+  const selectedModel = window.StudyBotUI?.getSelectedModel?.() || "gemini-3.5-flash-lite";
+  const payload = { input: text, stream: true, model: selectedModel };
+  if (lastInteractionId) payload.previous_interaction_id = lastInteractionId;
+  // Attach the PDF on the first turn only. previous_interaction_id carries the
+  // existing conversation (including its document context) on follow-up turns.
+  if (selectedSourceId && !lastInteractionId) payload.source_id = selectedSourceId;
 
-	const controller = new AbortController();
-	currentController = controller;
-	isStreaming = true;
-	sendBtn.disabled = true;
+  const controller = new AbortController();
+  currentController = controller;
+  isStreaming = true;
+  sendBtn.disabled = true;
+  sendBtn.setAttribute("aria-busy", "true");
 
-	// Declared INSIDE the handler, so every question starts with an empty reply
-	let aiBody = null;
-	let fullText = "";
-	let pendingId = null;
+  let aiBody = null;
+  let fullText = "";
+  let pendingId = null;
+  let renderQueued = false;
 
-	try {
-		const response = await fetch(WORKER_URL, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(payload),
-			signal: controller.signal,
-		});
+  try {
+    const response = await fetch(WORKER_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
 
-		if (!response.ok) {
-			const err = await response.json().catch(() => ({}));
-			let msg = err.error?.message || `HTTP ${response.status}`;
-			if (payload.previous_interaction_id) {
-				msg += " (If this keeps happening, press New Chat.)";
-			}
-			throw new Error(msg);
-		}
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      const message = errorBody.error?.message || `The AI service returned HTTP ${response.status}.`;
+      throw new Error(message);
+    }
 
-		aiBody = addMessage("StudyBot", "Thinking…", "ai-msg");
-		let renderQueued = false;
+    aiBody = addMessage("StudyBot", "Thinking…", "assistant");
+    const render = () => {
+      renderQueued = false;
+      if (!aiBody || !aiBody.isConnected) return;
+      aiBody.innerHTML = renderMarkdown(fullText);
+      scrollToBottom();
+    };
 
-		const render = () => {
-			renderQueued = false;
-			aiBody.innerHTML = renderMarkdown(fullText);
-			scrollToBottom();
-		};
+    for await (const event of readSSE(response, controller.signal)) {
+      const interactionId = event.interaction?.id ?? event.interaction_id;
+      if (interactionId) pendingId = interactionId;
+      if (event.event_type === "error" || event.error) {
+        throw new Error(event.error?.message || "The AI service reported an error.");
+      }
+      if (event.event_type === "step.delta" && event.delta?.type === "text" && event.delta.text) {
+        fullText += event.delta.text;
+        if (!renderQueued) {
+          renderQueued = true;
+          requestAnimationFrame(render);
+        }
+      }
+    }
 
-		for await (const event of readSSE(response)) {
-			// interaction.created / .completed carry event.interaction.id,
-			// interaction.status_update carries event.interaction_id
-			const id = event.interaction?.id ?? event.interaction_id;
-			if (id) pendingId = id;
-
-			if (event.event_type === "error" || event.error) {
-				throw new Error(event.error?.message || "The AI service reported an error.");
-			}
-
-			// Only real answer text: ignores thought summaries and other delta types
-			if (
-				event.event_type === "step.delta" &&
-				event.delta?.type === "text" &&
-				event.delta.text
-			) {
-				fullText += event.delta.text;
-				// At most one re-render per animation frame
-				if (!renderQueued) {
-					renderQueued = true;
-					requestAnimationFrame(render);
-				}
-			}
-		}
-
-		if (fullText) {
-			render(); // final render so nothing is left out
-			// Only continue the conversation from a reply that actually finished
-			if (pendingId) lastInteractionId = pendingId;
-		} else {
-			aiBody.textContent = "(No text returned)";
-		}
-	} catch (err) {
-		if (err.name === "AbortError") return; // user pressed New Chat
-		console.error("Error:", err);
-		// Remove the empty "Thinking…" bubble if nothing arrived
-		if (aiBody && !fullText) aiBody.parentElement.remove();
-		const msg = err instanceof TypeError
-			? "Connection problem. Please check your internet and try again."
-			: err.message;
-		addMessage("Error", msg, "error-msg");
-	} finally {
-		// Only unlock if this request is still the current one
-		if (currentController === controller) {
-			isStreaming = false;
-			currentController = null;
-			sendBtn.disabled = false;
-			userInput.focus();
-		}
-	}
+    if (fullText) {
+      render();
+      if (pendingId) lastInteractionId = pendingId;
+    } else if (aiBody) {
+      aiBody.textContent = "The service finished without returning any answer text. Try again.";
+    }
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    console.error("StudyBot request failed:", error);
+    if (aiBody && !fullText && aiBody.parentElement) aiBody.parentElement.remove();
+    const message = error instanceof TypeError
+      ? "Connection problem. Check your internet connection and try again."
+      : error.message;
+    addMessage("Error", message, "error");
+  } finally {
+    if (currentController === controller) {
+      currentController = null;
+      isStreaming = false;
+      sendBtn.disabled = false;
+      sendBtn.removeAttribute("aria-busy");
+      userInput.focus();
+    }
+  }
 });
 
-resetBtn.addEventListener("click", () => {
-	if (currentController) currentController.abort();
-	currentController = null;
-	isStreaming = false;
-	sendBtn.disabled = false;
-	lastInteractionId = null;
-	chatLog.innerHTML = "";
-	userInput.focus();
-});
+resetBtn.addEventListener("click", clearConversation);
+
+// A new source means a new conversation chain. This prevents a follow-up
+// interaction from silently carrying context from the previous PDF.
+if (sourceSelect) {
+  sourceSelect.addEventListener("change", () => {
+    const nextSource = sourceSelect.value || "";
+    if (revertingSource) {
+      conversationSourceId = nextSource;
+      return;
+    }
+
+    const hasConversation = Boolean(chatLog.querySelector(".message")) || Boolean(lastInteractionId) || isStreaming;
+    if (hasConversation && nextSource !== conversationSourceId) {
+      const confirmed = window.confirm("Changing textbooks starts a new chat so the old textbook context is not mixed with the new one. Continue?");
+      if (!confirmed) {
+        revertingSource = true;
+        sourceSelect.value = conversationSourceId || "";
+        sourceSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        revertingSource = false;
+        return;
+      }
+      clearConversation();
+    }
+    conversationSourceId = nextSource;
+  });
+}
+
+updateCharacterCount();

@@ -1,19 +1,224 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modern Layout</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f5fa">
+  <meta name="description" content="StudyBot is a personalized chatbot that uses Gemini AI to help you learn a variety of subjects. It can answer questions, explain concepts, and provide study guides.">
+  <title>StudyBot | The Final Destination</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked@18.4.0/lib/marked.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js" defer></script>
+  <script src="front-end.js" defer></script>
+  <script src="ui.js" defer></script>
 </head>
 <body>
-  <main>
-    <section class="card title-card">
-      <h1>Welcome</h1>
-    </section>
-    <section class="card body-card">
-      <p>Hey there!</p>
-    </section>
-  </main>
+  <div id="chat-window" class="app-shell">
+    <main class="main-column" aria-label="StudyBot conversation">
+      <header class="topbar">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">S</div>
+          <div class="brand-copy">
+            <div class="brand-name">StudyBot</div>
+            <div class="brand-subtitle">The Final Destination for Education</div>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="model-indicator" title="Saved model preference, this model will now be in use.">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="active-model-chip">Gemini 3.5 Flash Lite</span>
+          </div>
+          <div class="source-indicator" title="Selected textbook reference">
+            <span aria-hidden="true">▤</span>
+            <span id="topbar-source-label">No reference</span>
+          </div>
+          <button id="sidebar-toggle" class="icon-button sidebar-toggle" type="button"
+                  aria-label="Open settings" aria-controls="settings-sidebar" aria-expanded="false">
+            <span aria-hidden="true">☷</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="chat-stage" aria-label="Chat messages">
+        <div id="chat-log" aria-live="polite" aria-relevant="additions text"></div>
+
+        <div id="empty-state" class="empty-state">
+          <div class="welcome-symbol" aria-hidden="true">✳</div>
+          <p class="eyebrow">ASSISTANCE ON STANDBY</p>
+          <h1>What are we studying today?</h1>
+          <p class="welcome-copy">Learn more about a topic, break down complex problems, or start with one of these prompts.</p>
+          <div class="starter-prompts" aria-label="Starter prompts">
+            <button class="prompt-chip" type="button" data-prompt="Explain this concept in simple steps.">
+              <span aria-hidden="true">✸</span> Explain a concept
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Help me make a short study guide for this topic.">
+              <span aria-hidden="true">✷</span> Make a study guide
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Give me a practice question and explain the answer.">
+              <span aria-hidden="true">✶</span> Practice a question
+            </button>
+          </div>
+          <p class="privacy-hint"><span aria-hidden="true">✓</span> Your notes stay on this device only.</p>
+        </div>
+      </section>
+
+      <footer class="composer-area">
+        <div class="composer-row" id="chat-bar">
+          <button id="reset-btn" class="reset-button" type="button" title="Start a new conversation">
+            <span class="reset-symbol" aria-hidden="true">↻</span>
+            <span>New chat</span>
+          </button>
+
+          <div class="character-counter" aria-live="polite">
+            <span id="char-count">0</span><span class="counter-divider">/</span><span>4000</span>
+          </div>
+
+          <label class="sr-only" for="user-input">Message StudyBot</label>
+          <input id="user-input" name="message" type="text" maxlength="4000"
+                 autocomplete="off" placeholder="Message StudyBot…"
+                 aria-describedby="composer-hint">
+
+          <button id="send-btn" class="send-button" type="button" aria-label="Send message">
+            <span class="send-icon-placeholder" aria-hidden="true">↑</span>
+            <span class="send-label">Send</span>
+          </button>
+        </div>
+        <div class="composer-footnote" id="composer-hint">
+          <span>Enter to send</span>
+          <span class="footnote-separator" aria-hidden="true">·</span>
+          <span>Keep questions under 4,000 characters</span>
+        </div>
+      </footer>
+    </main>
+
+    <aside id="settings-sidebar" class="settings-sidebar" aria-label="StudyBot settings">
+      <div class="sidebar-heading">
+        <div>
+          <p class="eyebrow">CUSTOMIZE</p>
+          <h2>Workspace</h2>
+        </div>
+        <button id="sidebar-close" class="icon-button sidebar-close" type="button" aria-label="Close settings">×</button>
+      </div>
+
+      <div class="settings-tabs" role="tablist" aria-label="Workspace settings">
+        <button id="tab-model" class="settings-tab is-active" type="button" role="tab"
+                aria-selected="true" aria-controls="model-panel" data-panel-target="model-panel">Model</button>
+        <button id="tab-theme" class="settings-tab" type="button" role="tab"
+                aria-selected="false" aria-controls="theme-panel" data-panel-target="theme-panel" tabindex="-1">Theme</button>
+        <button id="tab-references" class="settings-tab" type="button" role="tab"
+                aria-selected="false" aria-controls="references-panel" data-panel-target="references-panel" tabindex="-1">References</button>
+      </div>
+
+      <div class="sidebar-panels">
+        <section id="model-panel" class="settings-panel" role="tabpanel" aria-labelledby="tab-model">
+          <div class="panel-intro">
+            <h3>Choose a model</h3>
+            <p>Choose a preferred model for this workspace.</p>
+          </div>
+
+          <div class="model-options" role="group" aria-label="Model preference">
+            <button class="model-option is-selected" type="button" data-model="gemini-3.5-flash-lite"
+                    data-model-label="Gemini 3.5 Flash Lite" aria-pressed="true">
+              <span class="option-icon" aria-hidden="true">✧</span>
+              <span class="option-copy">
+                <strong>Gemini 3.5 Flash Lite</strong>
+                <small>Current worker model</small>
+              </span>
+              <span class="selected-check" aria-hidden="true">✓</span>
+            </button>
+            <button class="model-option" type="button" data-model="gemini-3.8-flash"
+                    data-model-label="Gemini 3.8 Flash" aria-pressed="false">
+              <span class="option-icon" aria-hidden="true">◈</span>
+              <span class="option-copy">
+                <strong>Gemini 3.8 Flash</strong>
+                <small>Alternative worker model</small>
+              </span>
+              <span class="selected-check" aria-hidden="true">✓</span>
+            </button>
+            <button class="model-option" type="button" data-model="gemini-4-hydrogen"
+                    data-model-label="Gemini 4 Hydrogen" aria-pressed="false">
+              <span class="option-icon" aria-hidden="true">◇</span>
+              <span class="option-copy">
+                <strong>Gemini 4.0 Hydrogen</strong>
+                <small>Alternative worker model</small>
+              </span>
+              <span class="selected-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+
+          <div class="info-note">
+            <span class="info-note-icon" aria-hidden="true">i</span>
+            <p>Different models may be better suited for different tasks. Model availability and performance may vary.</p>
+          </div>
+        </section>
+
+        <section id="theme-panel" class="settings-panel" role="tabpanel" aria-labelledby="tab-theme" hidden>
+          <div class="panel-intro">
+            <h3>Appearance</h3>
+            <p>Choose the look that feels right for your study space.</p>
+          </div>
+
+          <div class="theme-options" role="group" aria-label="Color theme">
+            <button class="theme-option is-selected" type="button" data-theme-choice="light" aria-pressed="true">
+              <span class="theme-preview theme-preview-light" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="theme-option-copy"><strong>Light</strong><small>Clean and bright</small></span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button class="theme-option" type="button" data-theme-choice="dark" aria-pressed="false">
+              <span class="theme-preview theme-preview-dark" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="theme-option-copy"><strong>Dark</strong><small>Easy on the eyes</small></span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button class="theme-option" type="button" data-theme-choice="colored" aria-pressed="false">
+              <span class="theme-preview theme-preview-colored" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="theme-option-copy"><strong>Colored</strong><small>Light-mode but with more pop</small></span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+        </section>
+
+        <section id="references-panel" class="settings-panel" role="tabpanel" aria-labelledby="tab-references" hidden>
+          <div class="panel-intro">
+            <h3>Reference Library</h3>
+            <p>Prepare this space for textbooks, class files, and reference material.</p>
+          </div>
+          <div class="source-picker-card">
+            <label class="source-select-label" for="source-select">Choose a reference</label>
+            <select id="source-select" class="source-select" aria-describedby="source-status source-help">
+              <option value="">No reference</option>
+            </select>
+            <p id="source-status" class="source-status" role="status" aria-live="polite">Loading your reference list…</p>
+            <div class="source-selection-summary" id="source-selection-summary">
+              <span class="source-summary-icon" aria-hidden="true">▤</span>
+              <span><strong id="active-source-label">No reference selected</strong><small id="active-source-subtitle">The assistant will answer using general knowledge.</small></span>
+            </div>
+          </div>
+          <p class="panel-footnote" id="source-help">References are for answering questions with specific information from textbooks. Some questions may be better suited to a particular topic this way.</p>
+        </section>
+      </div>
+
+      <div class="notes-dock">
+        <button id="notes-toggle" class="notes-toggle" type="button" aria-expanded="false" aria-controls="notes-panel">
+          <span class="notes-toggle-left">
+            <span class="notes-icon" aria-hidden="true">▤</span>
+            <span><strong>Quick notes</strong><small>Saved on this device</small></span>
+          </span>
+          <span id="notes-chevron" class="notes-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <section id="notes-panel" class="notes-panel" hidden aria-label="Quick notes editor">
+          <label class="sr-only" for="notes-input">Your quick notes</label>
+          <textarea id="notes-input" rows="6" placeholder="Paste key facts, reminders, or study notes here…"></textarea>
+          <div class="notes-footer">
+            <span id="notes-status" role="status">Saved locally as you type</span>
+            <button id="copy-notes-btn" class="copy-notes-button" type="button">Copy notes</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+  <button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="Close settings panel" hidden></button>
 </body>
 </html>
