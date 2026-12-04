@@ -111,3 +111,16 @@ body {
 		padding-inline: 12px;
 	}
 }
+
+.message {
+	margin-bottom: 1rem;
+}
+
+.message-body p {
+	margin: 0.4em 0;
+}
+
+.message-body ul, .message-body ol {
+	margin: 0.4em 0;
+	padding-left: 1.5em;
+}
