@@ -1,8 +1,26 @@
 [
-    {
-      "id": "ibaahl-textbook",
-      "title": "IB AA HL Textbook",
-      "subject": "Mathematics",
-      "file": "IB_HL_Math_Textbook.pdf"
-    }
+  {
+    "id": "ibaahl-part-1",
+    "title": "IB AA HL Textbook — Part 1",
+    "subject": "Mathematics",
+    "file": "IB_HL_Math_Textbook_P1.pdf"
+  },
+  {
+    "id": "ibaahl-part-2",
+    "title": "IB AA HL Textbook — Part 2",
+    "subject": "Mathematics",
+    "file": "IB_HL_Math_Textbook_P2.pdf"
+  },
+  {
+    "id": "ibaahl-part-3",
+    "title": "IB AA HL Textbook — Part 3",
+    "subject": "Mathematics",
+    "file": "IB_HL_Math_Textbook_P3.pdf"
+  },
+  {
+    "id": "ibaahl-part-4",
+    "title": "IB AA HL Textbook — Part 4",
+    "subject": "Mathematics",
+    "file": "IB_HL_Math_Textbook_P4.pdf"
+  }
 ]
